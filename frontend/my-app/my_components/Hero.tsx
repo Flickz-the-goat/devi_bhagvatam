@@ -39,7 +39,6 @@ useEffect(() => {
 }, [bookmarks]);
 
 
-// Fetch books
   useEffect(() => {
     const controller = new AbortController();
 
@@ -155,7 +154,6 @@ function toggleBookmark(id: number) {
               </div>
             )}
 
-            {/* Error */}
             {!loading && error && (
               <div role="alert" className="p-10 text-center text-sm text-destructive">
                 {error}
@@ -177,7 +175,6 @@ function toggleBookmark(id: number) {
                         : "hover:bg-muted/30"
                     }`}
                   >
-                    {/* Bookmark */}
                     <button
                       type="button"
                       onClick={() => toggleBookmark(book.id)}

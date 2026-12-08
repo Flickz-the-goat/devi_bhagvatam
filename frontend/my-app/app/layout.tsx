@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Crimson_Pro, Lora, Geist_Mono} from "next/font/google";
 import "./globals.css";
+import Navbar from "@/my_components/Navbar";
 
 const fontSans = Crimson_Pro({
   subsets: ["latin"],
@@ -31,6 +32,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className={`${fontSans.variable} ${fontSerif.variable} ${fontMono.variable} antialiased dark`}>
+      <Navbar />
         {children}
       </body>
     </html>
