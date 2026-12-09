@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, CheckCircle2 } from "lucide-react";
+import { ArrowLeft, CheckCircle2, ChevronLeft, ChevronRight } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -76,69 +76,80 @@ export default function SadhanaItemPage() {
 
       {/* Current step */}
       {completed ? (
-        <Card>
-          <CardContent className="flex flex-col items-center gap-4 py-10 text-center">
-            <CheckCircle2 className="size-10 text-primary" />
+      <Card className="overflow-hidden rounded-3xl border border-border/60 bg-card py-0 shadow-sm">
+        <CardContent className="flex flex-col items-center gap-5 px-6 py-12 text-center">
+          <div className="flex size-16 items-center justify-center rounded-full bg-primary/10">
+            <CheckCircle2 className="size-8 text-primary" />
+          </div>
 
-            <h2 className="text-xl font-semibold">
+          <div className="space-y-1.5">
+            <h2 className="text-xl font-semibold tracking-tight">
               Sadhana Complete
             </h2>
-
-            <Button variant="outline">
-              <Link href="/sadhana">
-                Return to Sadhana
-              </Link>
-            </Button>
-          </CardContent>
-        </Card>
-      ) : (
-        <Card key={currentStep}>
-          <CardHeader>
-            <p className="text-xs uppercase tracking-wider text-muted-foreground">
-              Step {currentStep + 1} of {totalSteps}
+            <p className="text-sm text-muted-foreground">
+              You have completed all {totalSteps} steps.
             </p>
+          </div>
 
-            <CardTitle className="text-xl">
+          <Button variant="outline" className="rounded-full px-6">
+            <Link href="/sadhana">
+              Return to Sadhana
+            </Link>
+          </Button>
+        </CardContent>
+      </Card>
+      ) : (
+        <Card key={currentStep} className="overflow-hidden rounded-3xl border border-border/60 bg-card py-0 shadow-sm">
+          <CardHeader className="gap-3 px-6 pt-6 pb-4">
+            <div className="flex w-fit items-center rounded-full bg-muted px-3 py-1">
+              <p className="text-xs font-medium text-muted-foreground">
+                STEP {currentStep + 1} OF {totalSteps}
+              </p>
+            </div>
+
+            <CardTitle className="text-2xl font-semibold tracking-tight">
               {step.name}
             </CardTitle>
           </CardHeader>
 
-          <CardContent className="space-y-4">
-            <p className="whitespace-pre-line text-sm leading-relaxed">
+          <CardContent className="space-y-6 px-6 pb-6">
+            <p className="whitespace-pre-line text-[15px] leading-7 text-muted-foreground">
               {step.action}
             </p>
 
-            {step.timers !== null && (
+            {step.timers && (
               <Timer minutes={step.timers} />
             )}
 
-            {step.count !== null && (
-              <div className="rounded-lg bg-muted p-6 text-center">
-                <p className="text-3xl font-semibold tabular-nums">
+            {step.count && (
+              <div className="flex flex-col items-center gap-2 rounded-2xl bg-muted/60 px-6 py-7">
+                <p className="text-4xl font-semibold tabular-nums tracking-tight">
                   {step.count}
                 </p>
 
-                <p className="mt-1 text-xs text-muted-foreground">
+                <p className="text-xs font-medium text-muted-foreground">
                   Repetitions
                 </p>
               </div>
             )}
           </CardContent>
 
-          <CardFooter className="flex gap-3">
+          <CardFooter className="gap-3 border-t border-border/50 bg-muted/20 px-6 py-4 justify-between">
             <Button
               variant="outline"
+              size="icon"
+              className="size-12 rounded-full"
               disabled={currentStep === 0}
               onClick={() => setCurrentStep(prev => prev - 1)}
             >
-              Previous
+              <ChevronLeft className="size-8" />
             </Button>
 
             <Button
-              className="flex-1"
+              className="size-12 rounded-full"
               onClick={() => setCurrentStep(prev => prev + 1)}
             >
-              Done
+            <ChevronRight className="size-8"/>
             </Button>
           </CardFooter>
         </Card>

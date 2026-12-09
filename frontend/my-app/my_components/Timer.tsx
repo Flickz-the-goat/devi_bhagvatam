@@ -22,7 +22,6 @@ export default function Timer({ minutes }: { minutes: number }) {
         setRunning(false);
 
         const audio = new Audio("/bell.mp3");
-        audio.volume = 0.3;
         audio.play().catch(console.error);
       }
     }, 1000);
@@ -51,25 +50,24 @@ export default function Timer({ minutes }: { minutes: number }) {
         <Button
           variant="outline"
           size="icon"
-          className="size-12 rounded-full"
+          className="size-14 rounded-full"
           onClick={reset}
           aria-label="Reset timer"
         >
-          <RotateCcw className="size-5" />
+          <RotateCcw className="size-6" />
         </Button>
       )}
         <Button
-          variant="outline"
           size="icon"
-          className="size-12 rounded-full"
+          className="size-14 rounded-full border-primary border-4 bg-transparent"
           onClick={() => setRunning(prev => !prev)}
           disabled={time === 0}
           aria-label={running ? "Pause timer" : "Start timer"}
         >
           {running && time > 0 ? (
-            <Pause className="size-5" />
+            <Pause className="size-6 stroke-primary fill-primary" />
           ) : (
-            <Play className="size-5" />
+            <Play className="size-6 stroke-primary fill-primary" />
           )}
         </Button>
       </div>
