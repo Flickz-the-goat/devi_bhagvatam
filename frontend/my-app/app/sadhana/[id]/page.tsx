@@ -17,6 +17,7 @@ import {
 
 import Timer from "@/my_components/Timer";
 import { sadhana_items_details } from "../sadhana_items";
+import { CompassWidget } from "@/my_components/CompassWidget";
 
 export default function SadhanaItemPage() {
   const { id } = useParams<{ id: string }>();
@@ -132,6 +133,12 @@ export default function SadhanaItemPage() {
                 </p>
               </div>
             )}
+
+            {
+              step.compass && (
+                <CompassWidget />
+              )
+            }
           </CardContent>
 
           <CardFooter className="gap-3 border-t border-border/50 bg-muted/20 px-6 py-4 justify-between">

@@ -4,6 +4,7 @@ interface Steps {
   count?: number | null,
   timers?: number | null,
   compass?: boolean,
+  yt_link?: string,
 }
 interface SadhanaItemsDetailsItem {
   id: string, 
@@ -90,7 +91,7 @@ export const sadhana_items_details: Record<string, SadhanaItemsDetailsItem> = {
     steps: [
       {
         name: "Shower",
-        action: "Take a bath",
+        action: "Take a bath, and sit facing WEST",
         compass: true,
       },
       {
