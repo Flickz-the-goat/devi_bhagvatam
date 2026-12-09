@@ -46,28 +46,15 @@ export default function Navbar() {
         {/* Brand */}
         <Link
           href="/"
-          className="flex shrink-0 items-center gap-2"
+          className="flex-1 flex shrink-0 items-center justify-center gap-2"
         >
-          <BookOpen className="size-5 text-primary" />
-
           <span className="font-serif font-semibold tracking-tight sm:text-xl">
-            Puranas
+           Ani Tools
           </span>
         </Link>
 
         {/* Navigation */}
         <div className="flex items-center gap-1 sm:gap-2">
-
-          <Link
-            href="/sadhana"
-            className={cn(
-              buttonVariants({ variant: "ghost" }),
-              "min-h-11 gap-2 rounded-xl px-3"
-            )}
-          >
-            <Flame className="size-6 fill-amber-500 stroke-none" />
-          </Link>
-
           {lastRead && (
             <Link
               href={`/pages/${lastRead.pageId}#${lastRead.shlokaId}`}
