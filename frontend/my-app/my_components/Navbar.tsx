@@ -6,6 +6,7 @@ import { Bookmark } from "lucide-react";
 
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import BackButton from "./BackButton";
 
 interface LastReadType {
   pageId: number;
@@ -32,15 +33,14 @@ export default function Navbar() {
     <nav
       className="
         sticky top-3 z-50
-        min-w-full
+        min-w-screen
         border-b-2 border-border/50
-        bg-background/75
+        bg-background/20
         px-3 py-2
       "
     >
       <div className="flex h-10 items-center justify-between">
-
-        {/* Brand */}
+      <BackButton />
         <Link
           href="/"
           className="

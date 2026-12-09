@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button";
 
 export default function Timer({ minutes }: { minutes: number }) {
   const start = minutes * 60 * 1000;
-
   const [time, setTime] = useState(start);
   const [running, setRunning] = useState(false);
 

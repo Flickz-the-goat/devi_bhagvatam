@@ -30,7 +30,7 @@ export default function List({ tools }: { tools: Tool[] }) {
               bg-muted
               text-foreground
               transition-transform duration-150
-              group-hover:scale-95
+              group-hover:scale-100
               group-active:scale-90
             "
           >

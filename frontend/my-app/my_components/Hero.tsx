@@ -18,7 +18,7 @@ const tools: Tool[] = [
 export default function Hero() {
 return (
    <main className="flex min-h-dvh justify-center px-4 pt-16">
-      <div className="w-full max-w-sm space-y-6">
+       <div className="w-full max-w-sm space-y-6">
         <List tools={tools}/>
       </div>
     </main>
