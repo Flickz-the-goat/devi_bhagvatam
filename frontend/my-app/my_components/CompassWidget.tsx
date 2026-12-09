@@ -347,13 +347,6 @@ export const CompassWidget = forwardRef<
             d="M100 3 L95 12 L105 12 Z"
             fill="#FF453A"
           />
-
-          {/* Rotating needle */}
-          <g
-            transform={`rotate(${-heading} ${CX} ${CY})`}
-          >
-            <CompassNeedle />
-          </g>
         </svg>
       </div>
 
