@@ -1,8 +1,14 @@
 import argparse
+import hashlib
+import os
 import re
 import sys
+import time
+import unicodedata
+from pathlib import Path
 
-from ollama import chat
+import httpx
+from ollama import Client, ResponseError
 
 from database import get_db
 
@@ -21,104 +27,102 @@ SKIP_EXISTING = False
 # TRANSLATION PROMPT
 # =========================================================
 
-SYSTEM_PROMPT = """You are a careful Sanskrit-to-English translator and Sanskrit
-grammar analyst specializing in classical Sanskrit and the Puranas.
+TRANSLATION_PROMPT = """Translate the Sanskrit verse below into natural, complete
+English. Preserve the meaning of the whole verse. Return only the English
+translation, without headings, glosses, or commentary."""
 
-Accuracy is more important than fluency. Do not invent Sanskrit words,
-unsupported sandhi splits, meanings, agents, or philosophical commentary.
-Interpret each word in the context of the entire verse. Distinguish the
-original surface form from its grammatical form after sandhi resolution.
-When uncertain, prefer a conservative interpretation.
+DEFINITIONS_PROMPT = """Use the English translation as context to explain the
+Sanskrit words and expressions that help the reader understand this verse.
+Use one line per item: '- Sanskrit = English meaning'. Write Sanskrit in
+Devanagari and keep the items in verse order where practical. You
+may group words that are best understood together and omit repeated entries.
+Return only the definitions, without a heading or a second verse translation."""
 
-Return exactly three sections, in the prescribed order, with no introduction,
-Markdown fences, or additional headings.
-
-SENTENCE TRANSLATION:
-A natural, complete English translation of the entire verse. Preserve its
-meaning without mechanically concatenating dictionary definitions. Supply
-English words required by grammar, but do not add unsupported claims.
-
-WORDS:
-- Sanskrit word = concise, contextually appropriate English meaning
-List all words in original order, including repetitions. Resolve external
-sandhi where supported. Do not mistake sandhi for compound analysis.
-A single item may preserve an unsplit form when segmentation is uncertain.
-
-COMBINED WORDS:
-- Sanskrit phrase = natural English meaning
-Group words by actual grammatical relationships and meaningful clauses.
-Do not mechanically join the English glosses. Cover the whole verse without
-contradicting the sentence translation. Preserve Devanagari; do not use
-Romanized Sanskrit. Use None if no useful phrase grouping is possible.
-""".strip()
+OLLAMA_CLIENT = Client(timeout=300.0)
+CONTEXT_TOKENS = 4096
+RECYCLE_INTERVAL = 25
+DEFINITION_LINE = re.compile(r"-[ \t]+[^=\n]*[\u0900-\u097f][^=\n]*=[ \t]*[^\s=].*")
 
 
-def make_prompt(sanskrit: str) -> str:
-    return f"Translate and analyze the following Sanskrit verse:\n\n{sanskrit}"
+class OllamaUnavailable(RuntimeError):
+    """Ollama could not complete a request after retries."""
 
 
-# =========================================================
-# TRANSLATION VALIDATION
-# =========================================================
+def request_ollama(model, prompt, parse, max_attempts, token_limit, keep_alive):
+    for attempt in range(max_attempts):
+        try:
+            response = OLLAMA_CLIENT.chat(
+                model=model,
+                messages=[{"role": "user", "content": prompt}],
+                stream=False,
+                think=False,
+                keep_alive=keep_alive,
+                options={
+                    "temperature": 0,
+                    "num_ctx": CONTEXT_TOKENS,
+                    "num_predict": token_limit,
+                },
+            )
+        except (ConnectionError, httpx.RequestError, ResponseError) as error:
+            if (
+                isinstance(error, ResponseError)
+                and 400 <= error.status_code < 500
+                and error.status_code != 429
+            ):
+                raise OllamaUnavailable(str(error)) from error
+            if attempt + 1 == max_attempts:
+                raise OllamaUnavailable(str(error)) from error
+            time.sleep(2 ** (attempt + 1))
+            continue
 
-SECTION_NAMES = ("SENTENCE TRANSLATION:", "WORDS:", "COMBINED WORDS:")
+        content = unicodedata.normalize("NFC", response.message.content or "").strip()
+        if response.done_reason != "length" and (parsed := parse(content)):
+            return parsed
+        prompt += "\nFollow the requested output format exactly and keep the answer concise."
+
+    raise ValueError(f"Invalid Ollama response after {max_attempts} attempts")
 
 
-def validate_translation(translation: str) -> bool:
-    return True
-    """Require all three nonempty sections in the specified order."""
-    # Headings must occur at the start of lines; content may use Devanagari.
-    matches = [
-        re.search(rf"(?m)^{re.escape(title)}\s*$", translation)
-        for title in SECTION_NAMES
-    ]
-    if not all(matches):
-        return False
-    starts = [match.start() for match in matches]
-    if starts != sorted(starts) or translation[:starts[0]].strip():
-        return False
-    for index, match in enumerate(matches):
-        next_start = starts[index + 1] if index + 1 < len(matches) else len(translation)
-        if not translation[match.end():next_start].strip():
-            return False
-    word_section = translation[matches[1].end():starts[2]]
-    return bool(re.search(r"(?m)^\s*-\s*.+?\s*=\s*\S", word_section))
+def valid_verse_translation(content: str) -> str | None:
+    if re.search(r"[A-Za-z]", content) and not re.search(
+        r"(?im)^\s*(?:SENTENCE TRANSLATION|WORDS|COMBINED WORDS):|\x60\x60\x60", content
+    ):
+        return content
+    return None
 
 
-# =========================================================
-# OLLAMA TRANSLATION
-# =========================================================
+def parse_definitions(content: str) -> str | None:
+    lines = [line.strip() for line in content.splitlines() if line.strip()]
+    if lines and all(DEFINITION_LINE.fullmatch(line) for line in lines):
+        return "\n".join(lines)
+    return None
 
-def translate_verse(sanskrit: str, model: str = MODEL, max_attempts: int = 3) -> str:
-    """Translate one verse and retry malformed responses before saving."""
-    messages = [
-        {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": make_prompt(sanskrit)},
-    ]
 
-    for attempt in range(1, max_attempts + 1):
-        response = chat(
-            model=model,
-            messages=messages,
-            stream=False,
-            options={"temperature": 0},
-        )
-        translation = (response.message.content or "").strip()
-        # Some Ollama models expose thinking separately. We only store content.
-        if translation and validate_translation(translation):
-            return translation
-        if attempt < max_attempts:
-            messages.extend([
-                {"role": "assistant", "content": translation or "(empty response)"},
-                {"role": "user", "content": (
-                    "Your response was empty or did not follow the required format. "
-                    "Rewrite it with exactly these nonempty sections in this order: "
-                    "SENTENCE TRANSLATION:, WORDS:, COMBINED WORDS:. "
-                    "Under WORDS, use '- Sanskrit = English' for each word. "
-                    "Do not add any other headings."
-                )},
-            ])
-    raise ValueError(f"Invalid response after {max_attempts} attempts; translation not saved")
+def translate_verse(
+    sanskrit: str, model: str = MODEL, max_attempts: int = 3, *, recycle: bool = False
+) -> str:
+    """Translate the verse first and use that translation to ground its definitions."""
+    translation = request_ollama(
+        model, f"{TRANSLATION_PROMPT}\n\n{sanskrit}", valid_verse_translation,
+        max_attempts, 512, "30s",
+    )
+    definitions = request_ollama(
+        model,
+        f"{DEFINITIONS_PROMPT}\n\nSanskrit verse:\n{sanskrit}\n\n"
+        f"English translation:\n{translation}",
+        parse_definitions, max_attempts, 1536, 0 if recycle else "30s",
+    )
+    return f"SENTENCE TRANSLATION:\n{translation}\n\nWORDS:\n{definitions}"
+
+
+def progress_path(conn, book_id: int, model: str, skip_existing: bool) -> Path:
+    dsn = conn.get_dsn_parameters()
+    identity = (dsn.get("host"), dsn.get("port"), dsn.get("dbname"), book_id, model, skip_existing)
+    key = hashlib.sha256(repr(identity).encode()).hexdigest()
+    state_home = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state")
+    directory = state_home / "devi_bhagvatam" / "translations"
+    directory.mkdir(parents=True, exist_ok=True)
+    return directory / f"{key}.log"
 
 
 # =========================================================
@@ -333,6 +337,19 @@ def process_book(
     skip_existing: bool
 ) -> None:
 
+    checkpoint = progress_path(conn, book_id, model, skip_existing)
+    completed = set()
+    if checkpoint.exists():
+        # A crash during append can leave an unterminated record.
+        with checkpoint.open("rb+") as journal:
+            for record in journal:
+                if not record.endswith(b"\n"):
+                    journal.truncate(journal.tell() - len(record))
+                    break
+                completed.add(int(record))
+        if completed:
+            print(f"Resuming with {len(completed)} completed verses.")
+
     cursor = conn.cursor()
 
     created = 0
@@ -399,7 +416,7 @@ def process_book(
                         text_id
                     )
 
-                    if skip_existing and existing is not None:
+                    if existing is not None and (skip_existing or text_id in completed):
 
                         print("Skipping existing translation.")
 
@@ -412,7 +429,8 @@ def process_book(
 
                     translation = translate_verse(
                         sanskrit,
-                        model
+                        model,
+                        recycle=(created + updated + 1) % RECYCLE_INTERVAL == 0,
                     )
 
                     print("\nTRANSLATION:\n")
@@ -430,6 +448,10 @@ def process_book(
 
                     # Commit after each successful verse
                     conn.commit()
+                    with checkpoint.open("ab") as journal:
+                        journal.write(f"{text_id}\n".encode())
+                        journal.flush()
+                        os.fsync(journal.fileno())
 
                     if action == "created":
                         created += 1
@@ -450,6 +472,14 @@ def process_book(
 
                     return
 
+                except OllamaUnavailable as error:
+
+                    conn.rollback()
+                    failed += 1
+                    print(f"\nOllama stopped at text ID {text_id}: {error}")
+                    print("Rerun the same command and select this book to resume.")
+                    return
+
                 except Exception as error:
 
                     conn.rollback()
@@ -462,6 +492,9 @@ def process_book(
                     )
 
                     continue
+
+        if failed == 0:
+            checkpoint.unlink(missing_ok=True)
 
     finally:
 
