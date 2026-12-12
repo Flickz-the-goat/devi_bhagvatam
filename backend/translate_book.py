@@ -1,7 +1,6 @@
 import argparse
 import hashlib
 import os
-import re
 import sys
 import time
 import unicodedata
@@ -31,24 +30,16 @@ TRANSLATION_PROMPT = """Translate the Sanskrit verse below into natural, complet
 English. Preserve the meaning of the whole verse. Return only the English
 translation, without headings, glosses, or commentary."""
 
-DEFINITIONS_PROMPT = """Use the English translation as context to explain the
-Sanskrit words and expressions that help the reader understand this verse.
-Use one line per item: '- Sanskrit = English meaning'. Write Sanskrit in
-Devanagari and keep the items in verse order where practical. You
-may group words that are best understood together and omit repeated entries.
-Return only the definitions, without a heading or a second verse translation."""
-
 OLLAMA_CLIENT = Client(timeout=300.0)
 CONTEXT_TOKENS = 4096
 RECYCLE_INTERVAL = 25
-DEFINITION_LINE = re.compile(r"-[ \t]+[^=\n]*[\u0900-\u097f][^=\n]*=[ \t]*[^\s=].*")
 
 
 class OllamaUnavailable(RuntimeError):
     """Ollama could not complete a request after retries."""
 
 
-def request_ollama(model, prompt, parse, max_attempts, token_limit, keep_alive):
+def request_ollama(model, prompt, max_attempts, token_limit, keep_alive):
     for attempt in range(max_attempts):
         try:
             response = OLLAMA_CLIENT.chat(
@@ -76,44 +67,24 @@ def request_ollama(model, prompt, parse, max_attempts, token_limit, keep_alive):
             continue
 
         content = unicodedata.normalize("NFC", response.message.content or "").strip()
-        if response.done_reason != "length" and (parsed := parse(content)):
-            return parsed
+        if response.done_reason != "length" and content:
+            return content
         prompt += "\nFollow the requested output format exactly and keep the answer concise."
 
     raise ValueError(f"Invalid Ollama response after {max_attempts} attempts")
 
 
-def valid_verse_translation(content: str) -> str | None:
-    if re.search(r"[A-Za-z]", content) and not re.search(
-        r"(?im)^\s*(?:SENTENCE TRANSLATION|WORDS|COMBINED WORDS):|\x60\x60\x60", content
-    ):
-        return content
-    return None
-
-
-def parse_definitions(content: str) -> str | None:
-    lines = [line.strip() for line in content.splitlines() if line.strip()]
-    if lines and all(DEFINITION_LINE.fullmatch(line) for line in lines):
-        return "\n".join(lines)
-    return None
-
-
 def translate_verse(
     sanskrit: str, model: str = MODEL, max_attempts: int = 3, *, recycle: bool = False
 ) -> str:
-    """Translate the verse first and use that translation to ground its definitions."""
-    translation = request_ollama(
-        model, f"{TRANSLATION_PROMPT}\n\n{sanskrit}", valid_verse_translation,
-        max_attempts, 512, "30s",
-    )
-    definitions = request_ollama(
+    """Return the English translation of a Sanskrit verse."""
+    return request_ollama(
         model,
-        f"{DEFINITIONS_PROMPT}\n\nSanskrit verse:\n{sanskrit}\n\n"
-        f"English translation:\n{translation}",
-        parse_definitions, max_attempts, 1536, 0 if recycle else "30s",
+        f"{TRANSLATION_PROMPT}\\n\\n{sanskrit}",
+        max_attempts,
+        512,
+        0 if recycle else "30s",
     )
-    return f"SENTENCE TRANSLATION:\n{translation}\n\nWORDS:\n{definitions}"
-
 
 def progress_path(conn, book_id: int, model: str, skip_existing: bool) -> Path:
     dsn = conn.get_dsn_parameters()
@@ -416,12 +387,12 @@ def process_book(
                         text_id
                     )
 
-                    if existing is not None and (skip_existing or text_id in completed):
-
-                        print("Skipping existing translation.")
-
-                        skipped += 1
-                        continue
+                    # if existing is not None and (skip_existing or text_id in completed):
+                    #
+                    #     print("Skipping existing translation.")
+                    #
+                    #     skipped += 1
+                    #     continue
 
                     # -----------------------------
                     # Translate using Ollama
@@ -579,3 +550,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+  

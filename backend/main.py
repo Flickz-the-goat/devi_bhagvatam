@@ -3,6 +3,9 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from database import get_db
 
+from pydantic import BaseModel
+from datetime import date
+from typing import Optional
 
 # =========================================================
 # APP CONFIG
@@ -26,6 +29,69 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+class LogCreate(BaseModel):
+    date: date
+    day_score: Optional[float] = None
+    summary: Optional[str] = None
+
+
+@app.post("/logs")
+def create_log(log: LogCreate):
+
+    conn = get_db()
+    cursor = conn.cursor()
+
+    try:
+        cursor.execute("""
+            INSERT INTO logs (date, day_score, summary)
+            VALUES (%s, %s, %s)
+            RETURNING id, date, day_score, summary;
+        """, (log.date, log.day_score, log.summary))
+
+        new_log = cursor.fetchone()
+        conn.commit()
+
+        return {
+            "id": new_log[0],
+            "date": new_log[1].isoformat(),
+            "day_score": float(new_log[2]) if new_log[2] is not None else None,
+            "summary": new_log[3]
+        }
+
+    finally:
+        cursor.close()
+        conn.close()
+
+@app.get("/logs")
+def get_logs():
+
+    conn = get_db()
+    cursor = conn.cursor()
+
+    try:
+        cursor.execute("""
+            SELECT id, date, day_score, summary
+            FROM logs
+            ORDER BY date DESC;
+        """)
+
+        logs = cursor.fetchall()
+
+        return {
+            "logs": [
+                {
+                    "id": log[0],
+                    "date": log[1].isoformat(),
+                    "day_score": float(log[2]) if log[2] is not None else None,
+                    "summary": log[3]
+                }
+                for log in logs
+            ]
+        }
+
+    finally:
+        cursor.close()
+        conn.close()
 
 # =========================================================
 # GET ALL BOOKS
